@@ -30,6 +30,7 @@ fs.mkdirSync(path.join(DATA, 'runtimes'), { recursive: true });   // users can a
 
 process.env.STUDIO_ROOT = DATA;
 process.env.STUDIO_WEB = WEB;
+process.env.STUDIO_PUBLIC = path.join(__dirname, 'web-public'); // packaged public page lives with app assets
 process.env.STUDIO_RUNTIMES = [RUNTIMES].join(path.delimiter);
 process.env.STUDIO_NO_SIBLINGS = '1';  // do not scan folders next to the data folder
 
