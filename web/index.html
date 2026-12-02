@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Studio GPT</title>
+<link rel="icon" href="logo.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("aperture.theme")||"light"}catch(e){document.documentElement.dataset.theme="light"}</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header id="topbar">
+    <button id="btnSidebar" class="icon-btn" title="Toggle sidebar">&#9776;</button>
+    <nav id="nav">
+      <button data-view="chat" class="active">Chat</button>
+      <button data-view="server">Server</button>
+      <button data-view="models">Models</button>
+      <button data-view="discover">Discover</button>
+      <button data-view="library">Library</button>
+      <button data-view="compare">Compare</button>
+      <button data-view="settings">Settings</button>
+    </nav>
+    <div id="modelPickerWrap">
+      <button id="modelPicker" class="picker"><span id="modelPickerText">Select a model to load <kbd>Ctrl+L</kbd></span><span class="caret">&#9662;</span></button>
+      <button id="btnEject" class="icon-btn" title="Eject model" disabled>&#9167;</button>
+      <div id="modelMenu" class="menu hidden"></div>
+    </div>
+    <button id="btnPanel" class="icon-btn right" title="Toggle side panel">&#9703;</button>
+  </header>
+
+  <!-- CHAT VIEW -->
+  <main id="view-chat" class="view">
+    <aside id="sidebar">
+      <div class="side-head"><span class="brand"><img class="brand-logo" src="logo.png" alt=""><span>Studio GPT</span></span></div>
+      <button id="btnNewChat" class="side-item strong" title="New chat">&#9998; New chat</button>
+      <button id="btnNewFolder" class="side-item">&#128193; New folder</button>
+      <input id="chatSearch" class="search" placeholder="Search chats">
+      <div id="chatList"></div>
+      <div id="userBar">
+        <button id="userBtn" title="Edit your name in Settings"><span class="avatar" id="userAvatar">G</span><span class="uinfo"><b id="userName">Guest</b><small>Local</small></span></button>
+        <button id="btnTheme" class="icon-btn" title="Switch light / dark">&#9790;</button>
+      </div>
+    </aside>
+    <section id="chatArea">
+      <div id="chatTitleBar"><span id="chatTitle">Unnamed Chat</span></div>
+      <div id="messages"></div>
+      <div id="composerWrap">
+        <div id="composer">
+          <div id="attachBar" class="hidden"></div>
+          <textarea id="input" rows="1" placeholder="Send a message to the model..."></textarea>
+          <input type="file" id="fileInput" multiple hidden>
+          <div id="composerBar">
+            <button id="btnAttach" class="icon-btn" title="Attach files (or drag and drop / paste)">&#43;</button>
+            <span class="spacer"></span>
+            <span id="tokenInfo">N/A</span>
+            <button id="btnSend" class="send" title="Send">&#8593;</button>
+          </div>
+        </div>
+        <div id="composerOpts">
+          <button id="btnChatSet" class="icon-btn" title="Chat settings: system prompt and sampling for this chat only">&#9881;</button>
+          <button id="btnTools" class="icon-btn tgl" title="Tools for this chat">&#128295;</button>
+          <button id="btnDocs" class="icon-btn tgl" title="Use my document library in this chat">&#128218;</button>
+          <button id="btnMic" class="icon-btn" title="Dictate with your voice">&#127908;</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right panel (moves between Chat and Server views) -->
+    <aside id="params">
+      <div class="p-head"><span id="pModelName">No model loaded</span></div>
+      <div class="p-tabs">
+        <button data-pane="info">&#9776; Info</button>
+        <button data-pane="load">&#11123; Load</button>
+        <button data-pane="inf" class="on">&#8767; Inference</button>
+      </div>
+      <div id="profileBar" class="profile-bar hidden"><span id="pfStatus"></span><span class="spacer"></span><button class="btn" id="pfClear" type="button">Clear</button><button class="btn" id="pfSave" type="button">Save as model defaults</button></div>
+
+      <!-- INFO -->
+      <div id="pane-info" class="pane hidden">
+        <div class="p-sec-title">Model Information</div>
+        <div class="kv" id="infoKv"></div>
+        <div class="p-sec-title">API Usage</div>
+        <div class="sec-body">
+          <div class="hint">API Model Identifier</div>
+          <div class="copybox"><code id="apiIdent">-</code><button class="icon-btn sm" data-copy="#apiIdent">&#10064;</button></div>
+          <div class="hint">The local server is reachable at:</div>
+          <div class="copybox"><code id="apiUrlBox">-</code><button class="icon-btn sm" data-copy="#apiUrlBox">&#10064;</button></div>
+        </div>
+      </div>
+
+      <!-- LOAD -->
+      <div id="pane-load" class="pane hidden">
+        <div class="p-sec-title">Context and Offload</div>
+        <div class="sec-body">
+          <div class="field"><label>Context Length</label><input type="number" id="l_ctx" min="256" step="256"></div>
+          <div class="hint">Model supports up to <span class="pill" id="l_ctxMax">?</span> tokens</div>
+          <input type="range" id="l_ctxR" min="256" max="131072" step="256">
+          <div class="field"><label>GPU Offload</label><input type="number" id="l_ngl" min="0"></div>
+          <div class="hint">Layers on GPU (<span id="l_blocks">?</span> in this model). 0 = CPU only.</div>
+          <input type="range" id="l_nglR" min="0" max="99" step="1">
+        </div>
+        <div class="p-sec-title">Fit estimate</div>
+        <div class="sec-body fitbox" id="fitBox"><div class="hint">Pick a model to see whether it fits in memory with these settings.</div></div>
+        <details class="sec" open><summary>Advanced</summary>
+          <div class="sec-body">
+            <div class="field"><label>Parallel slots</label><input type="number" id="l_parallel" min="1" max="64"></div>
+            <div class="hint">Context is shared between slots (4096 context with 4 slots = 1024 each). Keep at 1 for single chats.</div>
+            <div class="field"><label>Flash Attention</label><select id="l_fa"><option value="auto">Auto</option><option value="on">On</option><option value="off">Off</option></select></div>
+            <div class="field"><label>K Cache Type</label><select id="l_kvK"></select></div>
+            <div class="field"><label>V Cache Type</label><select id="l_kvV"></select></div>
+            <div class="hint">Quantized V cache needs Flash Attention on.</div>
+            <div class="field"><label>Batch size</label><input type="number" id="l_batch" min="1" step="64"></div>
+            <div class="field"><label>Micro batch size</label><input type="number" id="l_ubatch" min="1" step="64"></div>
+            <div class="field"><label>Don't memory-map model <input type="checkbox" id="l_noMmap"></label></div>
+            <div class="field"><label>Keep model in RAM (mlock) <input type="checkbox" id="l_mlock"></label></div>
+            <div class="field"><label>Keep KV cache on CPU <input type="checkbox" id="l_nokv"></label></div>
+            <div class="hint">Extra llama-server arguments</div>
+            <input type="text" id="l_extra" placeholder="--rope-scale 2 --override-kv ..." style="width:100%">
+          </div>
+        </details>
+        <div class="sec-body">
+          <button class="btn primary wide-btn" id="btnApplyLoad">Load model with these settings</button>
+          <div class="hint" id="loadDirty"></div>
+        </div>
+      </div>
+
+      <!-- INFERENCE -->
+      <div id="pane-inf" class="pane">
+        <div class="sec-head static">Preset</div>
+        <div class="sec-body">
+          <select id="presetSelect"><option value="">Select a Preset...</option></select>
+          <div class="row-gap">
+            <button id="btnSavePreset" class="btn wide">+ Save Preset As...</button>
+            <button id="btnDelPreset" class="btn sq" title="Delete preset">&#128465;</button>
+          </div>
+        </div>
+
+        <details class="sec"><summary>System Prompt</summary>
+          <div class="sec-body"><textarea id="systemPrompt" rows="5" placeholder="You are a helpful assistant."></textarea></div>
+        </details>
+
+        <details class="sec" open><summary>Settings</summary>
+          <div class="sec-body">
+            <div class="field"><label>Temperature</label><input type="number" id="p_temperature" step="0.05" min="0" max="2"></div>
+            <input type="range" id="r_temperature" min="0" max="2" step="0.05">
+            <div class="field"><label>Limit Response Length</label><input type="checkbox" id="p_limitOn"></div>
+            <div class="field" id="limitRow"><label>Max tokens</label><input type="number" id="p_maxTokens" min="1" step="64"></div>
+            <div class="field"><label>Context Overflow</label>
+              <select id="p_overflow"><option>Truncate Middle</option><option>Rolling Window</option><option>Stop at Limit</option></select></div>
+            <div class="field"><label>Stop Strings</label><input type="text" id="stopInput" placeholder="Enter a string and press Enter"></div>
+            <div id="stopChips"></div>
+            <div class="field"><label>CPU Threads</label><input type="number" id="p_threads" min="1" max="128"></div>
+            <input type="range" id="r_threads" min="1" max="32" step="1">
+            <div class="hint">CPU Threads applies when a model is loaded.</div>
+          </div>
+        </details>
+
+        <details class="sec" open><summary>Sampling</summary>
+          <div class="sec-body">
+            <div class="field"><label>Top K Sampling</label><input type="number" id="p_topK" min="0" step="1"></div>
+            <div class="field"><label>Repeat Penalty <input type="checkbox" id="on_repeat"></label><input type="number" id="p_repeat" step="0.05" min="0"></div>
+            <div class="field"><label>Presence Penalty <input type="checkbox" id="on_presence"></label><input type="number" id="p_presence" step="0.1"></div>
+            <div class="field"><label>Top P Sampling <input type="checkbox" id="on_topP"></label><input type="number" id="p_topP" step="0.01" min="0" max="1"></div>
+            <input type="range" id="r_topP" min="0" max="1" step="0.01">
+            <div class="field"><label>Min P Sampling <input type="checkbox" id="on_minP"></label><input type="number" id="p_minP" step="0.01" min="0" max="1"></div>
+            <input type="range" id="r_minP" min="0" max="1" step="0.01">
+          </div>
+        </details>
+
+        <details class="sec"><summary>Structured Output</summary>
+          <div class="sec-body">
+            <div class="field"><label>Enable JSON schema <input type="checkbox" id="on_schema"></label></div>
+            <textarea id="p_schema" rows="6" placeholder='{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}'></textarea>
+          </div>
+        </details>
+
+        <details class="sec"><summary>Speculative Decoding</summary>
+          <div class="sec-body">
+            <div class="field"><label>Draft Model</label></div>
+            <select id="p_draft"><option value="">Select a compatible draft model</option></select>
+            <div class="hint">Local models only. Applies the next time a model is loaded.</div>
+          </div>
+        </details>
+      </div>
+    </aside>
+  </main>
+
+  <!-- SERVER VIEW (the right panel is moved in here when this tab is open) -->
+  <main id="view-server" class="view hidden">
+    <aside id="devSide">
+      <div class="side-head"><span>Developer</span></div>
+      <button class="side-item on" data-dev="server">&#9707; Local Server</button>
+      <button class="side-item" data-dev="docs">&#128214; Developer Docs</button>
+    </aside>
+    <section id="serverMain">
+      <div id="dev-server">
+        <div id="srvScroll">
+        <div class="srv-top">
+          <div class="srv-pill">Status: <span id="srvStatusText">Stopped</span>
+            <label class="switch"><input type="checkbox" id="srvToggle"><i></i></label></div>
+          <button class="btn" id="btnSrvSettings">&#9881; Server Settings</button>
+          <span class="spacer"></span>
+          <span class="reach" id="reachLabel">Reachable at:</span>
+          <code class="urlbox" id="reachUrl">-</code>
+          <button class="icon-btn" id="btnCopyUrl" title="Copy">&#10064;</button>
+          <button class="btn primary" id="btnSrvLoad">+ Load Model</button>
+        </div>
+        <div class="srv-h">Loaded Models</div>
+        <div id="srvModels"></div>
+        <div id="srvIdle" class="hint"></div>
+        <div id="srvNet" class="card-sm hidden"></div>
+        <div class="srv-h">Model identifiers</div>
+        <div class="card-sm" id="idCard">
+          <div id="idList"></div>
+          <div class="hint">Use these in the <code>model</code> field of API requests; <code>GET /v1/models</code> lists them. Click an identifier to rename it (it applies the next time that model loads).</div>
+        </div>
+        <details class="card-sm" id="srvEndpoints">
+          <summary>Supported endpoints</summary>
+          <div id="endpointList"></div>
+        </details>
+        <div class="card-sm" id="hwCard">
+          <div class="hw-head"><b>Resource usage</b><span class="hint" id="hwSub"></span></div>
+          <div class="hw-grid" id="hwGrid"></div>
+        </div>
+        </div>
+        <div id="logSplit" title="Drag up or down to resize the logs (double-click to reset)"></div>
+        <div id="logPanel">
+          <div class="log-head"><span>Developer Logs</span>
+            <span><button class="icon-btn sm" id="logCopy" title="Copy logs">&#10064;</button><button class="icon-btn sm" id="logClear" title="Clear">&#128465;</button></span></div>
+          <div id="logBody"></div>
+        </div>
+      </div>
+
+      <div id="dev-docs" class="hidden">
+        <h2>Developer Docs</h2>
+        <p class="hint">Studio exposes llama-server's OpenAI-compatible API. Replace the URL with the one shown on the Server tab to reach it from another computer.</p>
+        <h3>curl</h3><pre id="docCurl"></pre>
+        <h3>Python (openai package)</h3><pre id="docPy"></pre>
+        <h3>JavaScript (fetch)</h3><pre id="docJs"></pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODELS VIEW -->
+  <main id="view-models" class="view hidden">
+    <section class="page">
+      <div class="page-head"><h2>My Models</h2>
+        <div><button id="btnRescan" class="btn">Rescan</button></div></div>
+      <div id="modelsEmpty" class="hint"></div>
+      <table id="modelsTable"><thead><tr><th>Model</th><th>Folder</th><th>Size</th><th title="Estimated from the current Load settings">Fit</th><th></th></tr></thead><tbody></tbody></table>
+    </section>
+  </main>
+
+  <!-- DISCOVER VIEW -->
+  <main id="view-discover" class="view hidden">
+    <section class="page">
+      <div class="page-head"><h2>Discover models</h2><div class="hint" id="dcHw"></div></div>
+      <div class="dc-search"><input id="dcQ" placeholder="Search Hugging Face for GGUF models (qwen, llama, gemma...)" autocomplete="off"><select id="dcSort"><option value="downloads">Most downloaded</option><option value="trendingScore">Trending</option><option value="likes">Most liked</option><option value="lastModified">Recently updated</option></select><button class="btn" id="dcGo" type="button">Search</button></div>
+      <div id="dcDownloads" class="card hidden"><h3>Downloads</h3><div id="dcJobs"></div></div>
+      <div class="dc-cols"><div id="dcResults"></div><div id="dcDetail"></div></div>
+    </section>
+  </main>
+
+  <!-- SETTINGS VIEW -->
+  <main id="view-library" class="view hidden">
+    <section class="page">
+      <h2>Library</h2>
+      <div class="hint">Add documents and the chat can answer from them. Text is cut into passages and stored on this PC. Search uses keywords, and also meaning if you choose an embedding model. The best passages are given to the model with each question, and shown under its reply as sources.</div>
+      <div class="card">
+        <h3>Documents</h3>
+        <div class="row-gap"><button class="btn primary" id="libAdd">Add documents...</button><input type="file" id="libFile" multiple hidden><span class="hint" id="libStatus"></span></div>
+        <div id="libDrop" class="libdrop">Drop PDF, Word, Excel, PowerPoint, text or code files here</div>
+        <div id="libList"></div>
+        <div class="hint">Tick <b>Public AI</b> to let the assistant on your public chat page read a document, so it can answer visitors' questions from it. Visitors never get the file, a list of files or a download; only the assistant sees the matching passages. Anything the assistant says can of course quote from them, so only share what you are happy for it to talk about. Documents are not shared unless you tick them.</div>
+      </div>
+      <div class="card">
+        <h3>Search quality</h3>
+        <label>Embedding model (optional)</label>
+        <select id="libEmbed"></select>
+        <div class="hint">An embedding model finds passages by meaning ("car" also finds "automobile"). Download a small one in Discover (search "embedding", for example nomic-embed-text or bge) and pick it here. It runs as its own small server only while needed. Without one, keyword search is used, which already works well for names, numbers and exact terms.</div>
+        <label class="lbl chk"><input type="checkbox" id="libGpu"> Run the embedding model on the GPU (faster, uses video memory)</label>
+        <label>Passages given to the model per question: <b id="libKv">5</b></label>
+        <input type="range" id="libK" min="1" max="12" step="1">
+        <label class="lbl chk"><input type="checkbox" id="libDefault"> Use the library in new chats by default</label>
+        <div class="row-gap"><button class="btn" id="libReembed">Re-index with this model</button><span class="hint" id="libEmbStatus"></span></div>
+      </div>
+      <div class="card">
+        <h3>Try a search</h3>
+        <input type="text" id="libQ" placeholder="Type a question and press Enter">
+        <div id="libHits"></div>
+      </div>
+    </section>
+  </main>
+
+  <main id="view-compare" class="view hidden">
+    <section class="page wide">
+      <h2>Compare models</h2>
+      <div class="hint">Send the same prompt to two models and read the answers side by side. With one GPU the models run one after the other: the first is loaded and answers, then the second replaces it. Your current sampling settings are used for both.</div>
+      <textarea id="cmpPrompt" rows="3" placeholder="Type a prompt..."></textarea>
+      <div class="row-gap"><button class="btn primary" id="cmpRun">Run both</button><button class="btn" id="cmpStop" disabled>Stop</button><label class="lbl chk" style="margin:0"><input type="checkbox" id="cmpSys"> Use my system prompt</label><span class="hint" id="cmpStatus"></span></div>
+      <div class="cmp-cols">
+        <div class="cmp-col" id="cmpA"><div class="cmp-head"><select class="cmp-sel"></select></div><div class="cmp-out"></div><div class="stats"></div></div>
+        <div class="cmp-col" id="cmpB"><div class="cmp-head"><select class="cmp-sel"></select></div><div class="cmp-out"></div><div class="stats"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <main id="view-settings" class="view hidden">
+    <section class="page">
+      <h2>Settings</h2>
+
+      <div class="card">
+        <h3>Profile</h3>
+        <div class="profile"><span class="avatar big" id="s_avatar">G</span><input type="text" id="s_userName" maxlength="40" placeholder="Guest"></div>
+        <div class="hint">Your name shows in the sidebar, in chats and in the greeting. Leave it empty to be Guest.</div>
+      </div>
+
+      <div class="card">
+        <h3>Chats and backups</h3>
+        <div class="hint">Chats are saved to a file on this computer, not in the browser: <code id="chatsPath"></code></div>
+        <div class="row-gap"><button class="btn" id="btnExportAll">Export all chats</button><button class="btn" id="btnImportChats">Import chats...</button><input type="file" id="importFile" accept=".json,application/json" hidden></div>
+        <label>Backups</label>
+        <div id="backupList"></div>
+        <div class="hint">A backup of the previous version is kept on every save, plus one per day for 14 days. Restoring keeps a copy of what you had. Attached files are stored separately and are not part of exports.</div>
+      </div>
+
+      <div class="card">
+        <h3>Appearance</h3>
+        <div class="seg" id="themeSeg"><button data-theme="light">Light</button><button data-theme="dark">Dark</button></div>
+        <div class="hint">Studio GPT starts in light mode. You can also switch with the sun/moon button next to your name.</div>
+      </div>
+
+      <div class="card">
+        <h3>Connection</h3>
+        <div class="seg">
+          <button id="modeLocal" data-mode="local">Local models</button>
+          <button id="modeRemote" data-mode="remote">OpenAI-compatible URL</button>
+        </div>
+
+        <div id="remoteBox" class="hidden">
+          <label>Base URL</label>
+          <input type="text" id="s_remoteUrl" placeholder="https://api.openai.com/v1">
+          <div class="hint">Anything that speaks the OpenAI chat API: OpenAI, OpenRouter, LM Studio, Ollama (http://localhost:11434/v1), or another computer running Studio (http://192.168.x.x:8081/v1, see the Server tab).</div>
+          <label>API key (optional)</label>
+          <input type="password" id="s_remoteKey" placeholder="sk-...">
+          <label>Model</label>
+          <div class="row-gap"><input type="text" id="s_remoteModel" placeholder="model name"><button id="btnFetchModels" class="btn">Fetch list</button></div>
+          <div id="remoteModelList"></div>
+          <div id="remoteStatus" class="hint"></div>
+        </div>
+
+        <div id="localBox">
+          <label>Engine</label>
+          <div class="seg" id="engineSeg"><button data-eng="auto">Auto</button><button data-eng="gpu">GPU</button><button data-eng="cpu">CPU</button></div>
+          <div class="hint" id="engineInfo"></div>
+          <div class="hint" id="engineFound"></div>
+          <details class="adv"><summary>Use a different llama-server</summary>
+            <div class="row-gap"><input type="text" id="s_customEngine" placeholder="Path to llama-server.exe (relative to Studio, or a full path)"><button class="btn" id="btnUseCustom">Use</button></div>
+          </details>
+
+          <label>Model folders</label>
+          <div id="dirList"></div>
+          <div class="row-gap"><button id="btnAddDir" class="btn">+ Add folder...</button><button id="btnRescan2" class="btn">Rescan</button></div>
+          <div class="hint" id="scanSummary"></div>
+          <div class="hint">Studio looks in its own <code>models</code> folder, next to each engine, and in LM Studio's folder automatically. Add any other folder here. Subfolders are searched for .gguf files.</div>
+
+          <div class="grid3">
+            <div><label>Context length</label><input type="number" id="s_ctx" min="256" step="256"></div>
+            <div><label>GPU layers (-ngl)</label><input type="number" id="s_ngl" min="0"></div>
+            <div><label>Server port</label><input type="number" id="s_port" min="1024" max="65535"></div>
+          </div>
+          <div class="hint">These are the same values as the Load tab. GPU layers: 99 offloads everything, 0 is CPU only. Network access and API key are in Server &gt; Server Settings.</div>
+        </div>
+      </div>
+
+      <div class="card" id="emCard">
+        <h3>Engine manager</h3>
+        <div class="hint">Download and update llama.cpp builds (NVIDIA CUDA, Vulkan, CPU) from the official releases at github.com/ggml-org/llama.cpp. Studio GPT only contacts GitHub when you press Check or Install. Every download is verified against the checksum GitHub publishes, and engines are installed into <code id="emRoot">runtimes</code>.</div>
+        <label>Installed engines</label>
+        <div id="emList"><div class="hint">Loading...</div></div>
+        <div class="row-gap"><button class="btn" id="emCheck">Check for new builds</button><span class="hint" id="emStatus"></span></div>
+        <div id="emJob" class="hidden"></div>
+        <div id="emAvail" class="hidden"></div>
+      </div>
+
+      <div class="card">
+        <h3>Model downloads</h3>
+        <label>Hugging Face access token (optional)</label>
+        <input type="password" id="s_hfToken" placeholder="hf_..." autocomplete="off">
+        <div class="hint">Only needed for gated models (ones that ask you to accept a license) and to avoid rate limits. It is stored in config.json next to the app and only ever sent to huggingface.co.</div>
+      </div>
+
+      <div class="card">
+        <h3>Hardware</h3>
+        <label class="lbl chk"><input type="checkbox" id="s_showMonitor"> Show the live CPU / RAM / GPU bar at the bottom</label>
+        <label class="lbl chk"><input type="checkbox" id="s_fitCheck"> Warn before loading a model that probably will not fit in memory</label>
+        <div class="hint" id="hwInfo"></div>
+        <div class="hint">GPU memory and load are read with nvidia-smi, so they are shown for NVIDIA cards. CPU and RAM work on every computer. Fit is an estimate from the model file's header (size, layers, context, cache type); real use can differ by a few hundred MB.</div>
+      </div>
+
+      <div class="card" id="toolsCard">
+        <h3>Tools</h3>
+        <div class="hint">Tools let the model look things up or act: search the web, read files, run your scripts, or use MCP servers. The model only asks; <b>you approve each use</b> unless you set a tool to Allow. Text that tools bring back can contain instructions meant to trick the model, so keep Ask on for anything that can change or send data. The model must support tool calling (most recent instruct models do). Turn tools on per chat with the wrench button under the message box.</div>
+        <label class="lbl chk"><input type="checkbox" id="tl_default"> Turn tools on in new chats</label>
+        <label>Built-in tools</label>
+        <div id="tl_builtin"></div>
+        <label>Shared folder (for the file tools; the model can only reach inside it)</label>
+        <div class="row-gap"><input type="text" id="tl_folder" placeholder="Choose a folder..." style="flex:1"><button class="btn" id="tl_pick">Choose...</button></div>
+        <label>SearXNG address for web search (optional)</label>
+        <input type="text" id="tl_search" placeholder="Empty = DuckDuckGo. Example: http://localhost:8080">
+        <label class="lbl chk"><input type="checkbox" id="tl_local"> Let "Read web pages" open addresses on my own network (off is safer)</label>
+        <label>Give up on a tool call after (seconds)</label>
+        <input type="number" id="tl_timeout" min="10" max="900">
+        <label>Your own scripts</label>
+        <div class="hint">A script gets the model's arguments as JSON on standard input (and in the TOOL_ARGS variable) and prints its answer. Arguments are never pasted into the command line.</div>
+        <div id="tl_scripts"></div><button class="btn" id="tl_addScript">Add a script</button>
+        <label>MCP servers</label>
+        <div class="hint">Connect any Model Context Protocol server. Local (stdio) servers are started with a command such as <code>npx -y @modelcontextprotocol/server-filesystem C:\folder</code>; remote ones are reached by address (streamable HTTP). Only add servers you trust: they run with your permissions.</div>
+        <div id="tl_mcp"></div><button class="btn" id="tl_addMcp">Add an MCP server</button>
+      </div>
+
+      <div class="card" id="memCard">
+        <h3>Memory and notes</h3>
+        <label class="lbl chk"><input type="checkbox" id="mem_on"> Give the model my saved notes in every chat</label>
+        <div class="hint">Short notes about you that the model should always know. You can add them here, or switch on the "Remember notes" tool and the model can save them (you approve each one). Notes stay on this PC.</div>
+        <div id="mem_list"></div>
+        <div class="row-gap"><input type="text" id="mem_new" placeholder="Add a note, for example: I prefer metric units" style="flex:1"><button class="btn" id="mem_add">Add</button><button class="btn" id="mem_clear">Delete all</button></div>
+      </div>
+
+      <div class="card" id="voiceCard">
+        <h3>Voice</h3>
+        <label>Speech to text (microphone button)</label>
+        <select id="vc_stt"><option value="local">On this PC with whisper.cpp (private, works offline)</option><option value="browser">Browser speech recognition (sends audio to your browser's provider; not available in the desktop app)</option></select>
+        <div id="vc_status" class="hint"></div>
+        <div class="row-gap"><button class="btn" id="vc_engine">Download speech engine</button><span class="hint" id="vc_engHint"></span></div>
+        <label>Speech model</label>
+        <select id="vc_model"></select>
+        <div class="row-gap"><button class="btn" id="vc_dl">Download this model</button></div>
+        <div id="vc_job" class="hidden"></div>
+        <label>Language (en, de, fr... or auto)</label>
+        <input type="text" id="vc_lang" maxlength="8" style="max-width:120px">
+        <label>Path to your own whisper-cli (optional, for macOS / Linux or a GPU build)</label>
+        <input type="text" id="vc_cli" placeholder="Leave empty to use the downloaded engine">
+        <label class="lbl chk"><input type="checkbox" id="vc_auto"> Send the message right after dictation</label>
+        <label>Reading replies aloud</label>
+        <select id="vc_voice"></select>
+        <label>Speed: <b id="vc_rateV">1.0</b></label>
+        <input type="range" id="vc_rate" min="0.6" max="1.6" step="0.1">
+        <label class="lbl chk"><input type="checkbox" id="vc_read"> Read every reply aloud automatically</label>
+        <div class="row-gap"><button class="btn" id="vc_test">Test voice</button></div>
+      </div>
+
+      <div class="card" id="appCard">
+        <h3>App</h3>
+        <div class="hint" id="app_ver"></div>
+        <div id="app_shell" class="hidden">
+          <label class="lbl chk"><input type="checkbox" id="app_tray"> Show an icon in the system tray</label>
+          <label class="lbl chk"><input type="checkbox" id="app_close"> Closing the window keeps Studio GPT (and its API server) running in the tray</label>
+          <label class="lbl chk"><input type="checkbox" id="app_min"> Start minimized</label>
+          <label class="lbl chk"><input type="checkbox" id="app_login"> Start Studio GPT when I sign in</label>
+          <div class="hint" id="app_loginWhy"></div>
+        </div>
+        <label>Updates</label>
+        <div id="app_upd" class="hint"></div>
+        <label class="lbl chk" id="app_autoRow"><input type="checkbox" id="app_autoupd"> Check for updates automatically</label>
+        <div class="row-gap"><button class="btn" id="app_diag" title="A report for bug reports: versions, hardware, engines and recent logs. Secrets and your chats are left out.">Copy diagnostics</button><button class="btn" id="app_diagSave">Save diagnostics...</button></div>
+        <div class="row-gap"><button class="btn" id="app_keys">Keyboard shortcuts</button><button class="btn" id="app_setup">Run first-time setup again</button><button class="btn hidden" id="app_folder">Open data folder</button></div>
+      </div>
+
+      <div class="card" id="bkCard">
+        <h3>Backup and restore</h3>
+        <div class="hint">Saves your settings, chats, notes and (optionally) your document library into one file you can keep or move to another PC. Models and engines are not included (they can be downloaded again). A small automatic backup of settings, chats and notes is made once a day and the last seven are kept in <code id="bkDir"></code>.</div>
+        <label class="lbl chk"><input type="checkbox" id="bk_lib" checked> Include my document library</label>
+        <label class="lbl chk"><input type="checkbox" id="bk_keys"> Include API keys, public chat accounts, the public page email password and usage numbers (sign-in details; then keep the file private)</label>
+        <div class="row-gap"><button class="btn primary" id="bk_make">Back up now</button><button class="btn" id="bk_restore">Restore from a file...</button><input type="file" id="bk_file" accept=".zip" hidden><span class="hint" id="bk_status"></span></div>
+        <div id="bk_list"></div>
+      </div>
+
+      <div class="card" id="privCard">
+        <h3>Privacy: what leaves this PC</h3>
+        <div class="hint">Models run on this PC and your chats are stored here. Studio GPT contacts other computers only for things you start: downloads from Hugging Face or GitHub, update checks (to your update address), tools you approve (web search, web pages, remote MCP servers), and chat messages if you connect to a remote model. Each one is listed below with where it went and what was sent.</div>
+        <div class="row-gap"><button class="btn" id="priv_refresh">Refresh</button><button class="btn" id="priv_clear">Clear the list</button></div>
+        <div id="privHosts"></div><div id="privList"></div>
+      </div>
+
+      <div class="card">
+        <h3>Replies</h3>
+        <label class="lbl chk"><input type="checkbox" id="s_remoteImg"> Load images from the internet automatically</label>
+        <div class="hint">Replies can contain images. By default a web image shows a "load" button and nothing is fetched until you click it (loading an image tells that website you are using this chat). Embedded images always show.</div>
+      </div>
+
+      <div class="card">
+        <h3>Thinking</h3>
+        <label class="lbl chk"><input type="checkbox" id="s_thinkOn"> Enable thinking (reasoning models)</label>
+        <div class="hint">When off, Studio asks the model not to think and answers straight away. Works per message, no reload needed. Models without a thinking mode simply ignore it.</div>
+        <label class="lbl chk"><input type="checkbox" id="s_thinkShow"> Show the thought process in chat</label>
+        <div class="hint">When off, thinking is still generated but hidden (the "Thinking..." box and "Thought process" box are not shown).</div>
+        <div id="thinkRemoteBox" class="hidden">
+          <label>How to send the switch to the remote server</label>
+          <select id="s_thinkFmt">
+            <option value="none">Don't send anything</option>
+            <option value="kwargs">chat_template_kwargs.enable_thinking (llama.cpp, LM Studio, vLLM, another Studio)</option>
+            <option value="effort">reasoning_effort (OpenAI-style; "none" when off, "medium" when on)</option>
+          </select>
+          <div class="hint">Hosted services differ. If one rejects the request with an unknown-parameter error, choose "Don't send anything".</div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer id="statusbar">
+    <div class="sb-item" id="sbCpu"><span class="sb-l">CPU</span><span class="sb-bar"><i></i></span><span class="sb-v">-</span></div>
+    <div class="sb-item" id="sbRam"><span class="sb-l">RAM</span><span class="sb-bar"><i></i></span><span class="sb-v">-</span></div>
+    <div class="sb-item hidden" id="sbGpu"><span class="sb-l">GPU</span><span class="sb-bar"><i></i></span><span class="sb-v">-</span></div>
+    <div class="sb-item hidden" id="sbVram"><span class="sb-l">VRAM</span><span class="sb-bar"><i></i></span><span class="sb-v">-</span></div>
+    <span class="spacer"></span>
+    <span id="sbModel"></span>
+  </footer>
+</div>
+
+<!-- Folder picker -->
+<div id="modal" class="hidden">
+  <div class="modal-box">
+    <div class="modal-head"><b>Choose a folder</b><button class="icon-btn" id="modalClose">&#10005;</button></div>
+    <div class="row-gap"><input type="text" id="browsePath" placeholder="Type a path and press Enter"><button class="btn" id="browseUp">Up</button></div>
+    <div id="browseList"></div>
+    <div class="modal-foot"><span><span id="browseErr" class="err"></span><span id="browseInfo" class="hint"></span></span><button class="btn primary" id="browsePick">Select this folder</button></div>
+  </div>
+</div>
+
+<!-- Server settings -->
+<div id="srvModal" class="hidden modal-wrap">
+  <div class="modal-box">
+    <div class="modal-head"><b>Server Settings</b><button class="icon-btn" id="srvModalClose">&#10005;</button></div>
+    <label class="lbl">Server port</label>
+    <input type="number" id="ss_port" min="1024" max="65535">
+    <label class="lbl chk"><input type="checkbox" id="ss_lan"> Serve on local network (let other devices connect)</label>
+    <div class="hint">Listens on all network adapters instead of just this PC. Windows will ask to allow Studio GPT (or node.exe) through the firewall: allow it on Private networks only.</div>
+    <label class="lbl chk"><input type="checkbox" id="ss_keyOn"> Require an API key</label>
+    <div class="row-gap"><input type="text" id="ss_key" placeholder="API key"><button class="btn" id="ss_gen">Generate</button><button class="btn" id="ss_copy">Copy</button></div>
+    <label>Per-device API keys</label>
+    <div class="hint">Make a separate key for each device or app. You see a key only once; revoke it here to cut that device off without touching the others. Keys work together with the single key above.</div>
+    <div id="ss_keys"></div>
+    <div class="row-gap"><input type="text" id="ss_keyName" placeholder="Name, for example: Phone" maxlength="60" style="flex:1"><button class="btn" id="ss_keyMake">Create key</button></div>
+    <div id="ss_keyNew" class="keynew hidden"></div>
+    <label class="lbl chk"><input type="checkbox" id="ss_https"> Encrypt the network API with HTTPS</label>
+    <div id="ss_httpsBox" class="hidden">
+      <select id="ss_httpsMode"><option value="self">Make a certificate for this PC (self-signed)</option><option value="files">Use my own certificate files</option></select>
+      <div id="ss_httpsFiles" class="hidden"><input type="text" id="ss_cert" placeholder="Certificate file (.pem / .crt)"><input type="text" id="ss_certKey" placeholder="Private key file (.pem / .key)"></div>
+      <div class="hint" id="ss_httpsInfo"></div>
+    </div>
+    <div class="hint">HTTPS stops other people on the network from reading your prompts and keys. A self-signed certificate is encrypted but clients will warn until you trust it: download the certificate below and add it to the device (or check the fingerprint when asked). Without HTTPS, use only a network you trust.</div>
+    <label class="lbl chk"><input type="checkbox" id="ss_cors"> <span><b>CORS enabled</b> (let web apps in a browser use this address)</span></label>
+    <div class="hint">Turn this on to use the /v1 address as the back end of a web page or browser app (a chat front end hosted somewhere else, a local dev page, a browser extension). Without it, browsers refuse to let such pages read the answers. Apps that run on a server, and tools like curl, never need it.</div>
+    <div id="ss_corsBox" class="hidden">
+      <label class="lbl">Allowed sites (one per line, for example https://chat.example.com). Empty = any site</label>
+      <textarea id="ss_corsOrigins" rows="3" placeholder="https://chat.example.com&#10;http://localhost:3000" spellcheck="false"></textarea>
+      <div class="hint warnc" id="ss_corsWarn"></div>
+    </div>
+    <label class="lbl chk"><input type="checkbox" id="ss_onDemand"> Load models on demand</label>
+    <div class="hint">When an API request names a model that is not loaded (see Model identifiers on the Server tab), Studio GPT loads it first, one at a time, using that model's saved settings. The request waits while it loads, so give your client a long timeout. Off: the loaded model answers everything.</div>
+    <label class="lbl">Unload after this many minutes without requests (0 = never)</label>
+    <input type="number" id="ss_idle" min="0" max="10080" step="1">
+    <div class="hint">Frees GPU memory and RAM when you stop using it. Chat messages count as use. With "Load models on demand" on, the next request loads the model again.</div>
+    <hr class="pc-hr">
+    <label class="lbl chk"><input type="checkbox" id="pc_on"> <b>Public chat page</b> (for other people)</label>
+    <div class="hint">Off by default. When on, Studio also opens a simple ChatGPT-style page on its own port. Visitors only see a chat box: no settings, no model list, no files or tools, and they cannot load or change models. They talk to whichever model is loaded right now. Your API port above and the private Studio page are not affected.</div>
+    <div id="pc_box" class="hidden">
+      <div class="pc-status" id="pc_status"></div>
+      <label class="lbl">Public port</label>
+      <input type="number" id="pc_port" min="1024" max="65535" placeholder="8080">
+      <label class="lbl">Page title</label>
+      <input type="text" id="pc_title" maxlength="60" placeholder="Chat">
+      <label class="lbl">Greeting on an empty chat</label>
+      <input type="text" id="pc_welcome" maxlength="200" placeholder="How can I help you today?">
+      <label class="lbl">Instructions for the assistant (visitors cannot see or change this)</label>
+      <textarea id="pc_system" rows="3" maxlength="4000" placeholder="Optional. For example: You are a friendly assistant for our team. Keep answers short."></textarea>
+      <label class="lbl">Access code (optional, recommended on the internet). With accounts on below, this becomes a <b>sign-up code</b>: people need it to create an account, then sign in with just their username and password.</label>
+      <div class="row-gap"><input type="text" id="pc_code" maxlength="128" placeholder="Leave empty to let anyone in"><button class="btn" id="pc_gen">Generate</button></div>
+      <div class="row-gap"><label class="hint" style="flex:1;margin:0">Longest reply (tokens)<input type="number" id="pc_max" min="16" max="8192" placeholder="1024"></label><label class="hint" style="flex:1;margin:0">Messages per minute, per visitor<input type="number" id="pc_rate" min="1" max="600" placeholder="20"></label><label class="hint" style="flex:1;margin:0">Answers at the same time<input type="number" id="pc_users" min="1" max="32" placeholder="2"></label></div>
+      <hr class="pc-hr">
+      <label class="lbl chk"><input type="checkbox" id="pc_acc"> <span><b>Require an account.</b> Visitors sign up for free (username and password, no email), then sign in to chat. Their chats stay in their own browser, never on this PC.</span></label>
+      <div id="pc_accbox" class="hidden">
+        <label class="lbl chk"><input type="checkbox" id="pc_signup"> Allow new sign-ups (untick to close registration; people who already have an account can still sign in)</label>
+        <label class="hint">Email address when creating an account
+          <select id="pc_email"><option value="optional">Optional (they can then sign in with it too)</option><option value="required">Required</option><option value="off">Not asked</option></select></label>
+        <label class="hint">Google sign-in: your Google client ID (leave empty to keep Google sign-in off)
+          <input type="text" id="pc_google" placeholder="123456789-abc....apps.googleusercontent.com" spellcheck="false" autocomplete="off"></label>
+        <div class="hint">To add the "Continue with Google" button: in Google Cloud Console (console.cloud.google.com) create an <b>OAuth client ID</b> of type <b>Web application</b>, add your public page address (for example https://chat.example.com) under <b>Authorized JavaScript origins</b>, and paste the client ID here. Google only allows <b>https</b> addresses (or http://localhost). People who sign in with Google get an account with no password; if they use the same email as an existing Google account it is the same account. Without the <b>Email</b> section below, emails typed at sign-up are not checked, so they are only a second way to sign in.</div>
+        <div class="row-gap"><label class="hint" style="flex:1;margin:0">Messages per day, per account (0 = no limit)<input type="number" id="pc_daily" min="0" max="100000" placeholder="0"></label><label class="hint" style="flex:1;margin:0">Most accounts allowed<input type="number" id="pc_maxacc" min="1" max="100000" placeholder="1000"></label></div>
+        <div class="hint warn">Passwords travel to this page. On plain http:// anyone on the network path can read them, so before opening the page to the internet put it behind HTTPS (a Cloudflare Tunnel, Tailscale Funnel or Caddy) and tick the reverse-proxy box below. Studio keeps only salted password hashes, in accounts.json in your data folder.</div>
+        <details class="pc-sec"><summary>Messaging: chat room and direct messages</summary>
+          <label class="lbl chk"><input type="checkbox" id="pc_msg"> <span><b>Let signed-in people message each other.</b> A button next to the chat box opens a chat room and direct messages, with a list of everyone and their status (online, inactive, away, busy), and file sharing.</span></label>
+          <div class="hint"><b>This is different from the AI chats.</b> Those stay in each visitor's browser. Messages between people have to pass through this PC: they are saved in the <code>messages</code> folder (owner-only files) until the days below pass, and <b>you can read them</b>. The popup tells people this. Use the Terms box above to say so too. People can block each other and report a message to you (Usage and reports); you can mute anyone's messaging in the people list. Messages are not included in backups.</div>
+          <div class="row-gap"><label class="hint" style="flex:1;margin:0">Room name<input type="text" id="pc_msgroom" maxlength="30" placeholder="General"></label>
+            <label class="hint" style="flex:1;margin:0">Keep messages for (days, 0 = forever)<input type="number" id="pc_msgdays" min="0" max="3650" placeholder="30"></label></div>
+          <label class="lbl chk"><input type="checkbox" id="pc_msgdms"> Allow direct messages (the room is always on)</label>
+          <label class="lbl chk"><input type="checkbox" id="pc_msgattach"> Allow sending files and pictures</label>
+          <div class="row-gap"><label class="hint" style="flex:1;margin:0">Largest file (MB)<input type="number" id="pc_msgmax" min="1" max="200" placeholder="10"></label>
+            <label class="hint" style="flex:1;margin:0">Stored files per person (MB)<input type="number" id="pc_msgquota" min="10" max="5000" placeholder="200"></label>
+            <label class="hint" style="flex:1;margin:0">All files together (GB)<input type="number" id="pc_msgdisk" min="1" max="500" placeholder="5"></label></div>
+          <label class="lbl chk"><input type="checkbox" id="pc_msgany"> <span>Allow every file type. By default programs and scripts (.exe, .msi, .bat, .cmd, .ps1, .js, .jar, .apk, .lnk and similar) are refused, because people open what other people send. Files are only ever downloaded, never run by the page.</span></label>
+          <div class="row-gap" style="align-items:center"><span class="hint" id="pc_msgstats" style="flex:1;margin:0"></span><button class="btn" id="pc_msgrefresh">Refresh</button></div>
+          <div class="row-gap"><button class="btn" id="pc_msgold">Delete messages past the time limit now</button><button class="btn dn" id="pc_msgroomclear">Clear the room</button><button class="btn dn" id="pc_msgall">Delete all messages and files</button></div>
+        </details>
+        <details class="pc-sec"><summary>Email: password reset and email confirmation</summary>
+          <div class="hint">Studio can email an 8-digit code (valid 15 minutes) so people can reset a forgotten password and prove their email address. It sends through <b>your own</b> email account. For Gmail turn on 2-step verification, then make an <b>App password</b> (Google Account &gt; Security &gt; App passwords) and use it below. Only addresses that were confirmed by a code (or by Google) can reset a password. Email passwords are kept in <code>public-secrets.json</code>, not in the settings file.</div>
+          <div class="row-gap"><label class="hint" style="flex:2;margin:0">Mail server<input type="text" id="pc_smtphost" placeholder="smtp.gmail.com" spellcheck="false" autocomplete="off"></label>
+            <label class="hint" style="flex:2;margin:0">Connection<select id="pc_smtpsecure"><option value="ssl">SSL (port 465)</option><option value="starttls">STARTTLS (port 587)</option><option value="none">None (only a mail server on this PC)</option></select></label>
+            <label class="hint" style="flex:1;margin:0">Port<input type="number" id="pc_smtpport" min="1" max="65535" placeholder="465"></label></div>
+          <div class="row-gap"><label class="hint" style="flex:1;margin:0">Username (your email address)<input type="text" id="pc_smtpuser" placeholder="you@gmail.com" spellcheck="false" autocomplete="off"></label>
+            <label class="hint" style="flex:1;margin:0">Password or app password<input type="password" id="pc_smtppass" autocomplete="new-password" placeholder=""></label></div>
+          <div class="row-gap"><label class="hint" style="flex:1;margin:0">From address (empty = the username)<input type="text" id="pc_mailfrom" spellcheck="false" autocomplete="off"></label>
+            <label class="hint" style="flex:1;margin:0">From name (empty = the page title)<input type="text" id="pc_mailname" maxlength="60"></label></div>
+          <div class="row-gap" style="align-items:center"><button class="btn" id="pc_passsave">Save password</button><button class="btn" id="pc_passclear">Forget saved password</button><span class="hint" id="pc_passnote" style="margin:0"></span></div>
+          <div class="row-gap" style="align-items:center"><input type="text" id="pc_mailto" placeholder="Send a test email to..." spellcheck="false" style="flex:1"><button class="btn" id="pc_mailtest">Send test email</button></div>
+          <div class="hint" id="pc_mailnote"></div>
+          <label class="lbl chk"><input type="checkbox" id="pc_verify"> New accounts must confirm their email with a code before they can sign in (an email address becomes required)</label>
+        </details>
+        <details class="pc-sec"><summary>Abuse protection</summary>
+          <label class="lbl chk"><input type="checkbox" id="pc_autoblock"> Block an address for a while after 10 wrong sign-ins or codes in 10 minutes (15 minutes, doubling each repeat, up to a day)</label>
+          <div id="pc_blocks" class="hint"></div>
+          <label class="lbl chk"><input type="checkbox" id="pc_cap"> <span>Ask new accounts (and password-reset requests) to pass a <b>Cloudflare Turnstile</b> check. Untick it any time to turn the check off.</span></label>
+          <div class="hint">Free: in the Cloudflare dashboard open <b>Turnstile</b>, add a site with your page address, and paste the two keys below. Turning it on loads a script from challenges.cloudflare.com for visitors, and Studio asks Cloudflare to check each answer (shown in Privacy). It only becomes active once both keys are saved, so a half-finished setup never locks people out.</div>
+          <div class="row-gap"><label class="hint" style="flex:1;margin:0">Site key<input type="text" id="pc_capsite" spellcheck="false" autocomplete="off"></label>
+            <label class="hint" style="flex:1;margin:0">Secret key<input type="password" id="pc_capsecret" autocomplete="new-password"></label></div>
+          <div class="row-gap" style="align-items:center"><button class="btn" id="pc_capsave">Save secret key</button><button class="btn" id="pc_capclear">Forget saved secret key</button><span class="hint" id="pc_capnote" style="margin:0"></span></div>
+        </details>
+        <div class="row-gap" style="align-items:center"><b style="flex:1">People with an account</b><button class="btn" id="pc_urefresh">Refresh</button></div>
+        <div id="pc_unote" class="hint"></div>
+        <div id="pc_blockform" class="hidden hint pc-block"><b id="pc_blocktitle"></b>
+          <div class="row-gap" style="align-items:center"><select id="pc_blockfor"><option value="60">for 1 hour</option><option value="1440">for 24 hours</option><option value="10080">for 7 days</option><option value="0">until I unblock them</option></select><input type="text" id="pc_blockwhy" maxlength="140" placeholder="Reason (they will see it)" style="flex:1"><button class="btn dn" id="pc_blockgo">Block</button><button class="btn" id="pc_blockno">Cancel</button></div></div>
+        <div id="pc_ulist"></div>
+      </div>
+      <hr class="pc-hr">
+      <label class="lbl chk"><input type="checkbox" id="pc_attach"> Let visitors attach pictures and files (pictures only work when the loaded model has vision; files are text, code, PDF, Word, Excel and PowerPoint)</label>
+      <label class="lbl chk"><input type="checkbox" id="pc_search"> <span>Let the assistant <b>search the web</b> and read web pages (for news, headlines, prices, anything current), like Studio chat. Search words and page addresses leave this PC to DuckDuckGo or your SearXNG server (Settings &gt; Tools). Pages on your own network are never opened. Visitors only see the answer and its sources.</span></label>
+      <label class="lbl chk"><input type="checkbox" id="pc_share"> <span>Let the assistant hand out files from the <b>share</b> folder. Drop files into the <code>share</code> folder next to Studio; when someone asks for a file, the assistant shows a download button (a secure link that expires in an hour, and only works for signed-in people when accounts are on). It never offers files by itself and cannot change, add or delete them.</span></label>
+<div class="hint" id="pc_sharenote"></div>
+      <div id="pc_sharebox" style="margin:4px 0 8px 26px">
+        <label class="hint" style="margin:0">Folder to share (empty = the <code>share</code> folder next to Studio). Type the full path, for example <code>D:\Games</code> or even a whole drive such as <code>E:\</code>. Everything inside it, in subfolders too, can be listed and downloaded by visitors. Studio's own folders, hidden files and system folders are always left out.
+          <input type="text" id="pc_sharedir" placeholder="D:\Shared" spellcheck="false" autocomplete="off"></label>
+        <label class="hint" style="margin:8px 0 0">Largest folder download in GB (visitors can ask for a whole folder or season as one ZIP; 0 = folders cannot be downloaded)<input type="number" id="pc_zipgb" min="0" max="1000" placeholder="20" style="max-width:120px"></label>
+        <div class="row-gap" style="align-items:center;margin-top:6px"><button class="btn" id="pc_sharecheck">Check this folder</button><span class="hint" id="pc_sharecheckout" style="margin:0"></span></div>
+      </div>
+      <label class="lbl chk"><input type="checkbox" id="pc_docs"> <span>Let the assistant read the library documents marked <b>Public AI</b> (Library tab). Visitors cannot open or download them.</span></label>
+      <label class="lbl chk"><input type="checkbox" id="pc_think"> Let the model think before answering (reasoning models; slower, and the thinking uses up the reply length)</label>
+      <label class="lbl chk"><input type="checkbox" id="pc_proxy"> I use a reverse proxy or tunnel (read the visitor address from X-Forwarded-For)</label>
+      <details class="pc-sec"><summary>Usage and reports</summary>
+        <div class="row-gap" style="align-items:center"><b style="flex:1">Activity (counts only, never message text)</b><button class="btn" id="pc_usagerefresh">Refresh</button></div>
+        <div id="pc_usage" class="hint"></div>
+        <div class="row-gap" style="align-items:center"><b style="flex:1">Reported answers <span id="pc_repbadge"></span></b><button class="btn" id="pc_repclear">Remove reviewed</button></div>
+        <div class="hint">A visitor can press the flag under an answer to send you that one question and answer. Nothing else from their chats is ever sent.</div>
+        <div id="pc_replist"></div>
+        <label class="lbl chk"><input type="checkbox" id="pc_reports"> Show the "Report this answer" button to visitors</label>
+      </details>
+      <details class="pc-sec"><summary>Announcement and maintenance</summary>
+        <label class="hint">One line shown at the top of the page to everyone, even before they sign in (for example "Offline tonight 9-10pm")<input type="text" id="pc_ann" maxlength="240" placeholder="No announcement"></label>
+        <div class="row-gap"><label class="hint" style="flex:1;margin:0">Style<select id="pc_annkind"><option value="info">Notice</option><option value="warn">Warning (amber)</option></select></label>
+          <label class="hint" style="flex:2;margin:0">Hide it automatically at (optional)<input type="datetime-local" id="pc_annend"></label></div>
+        <label class="lbl chk"><input type="checkbox" id="pc_maint"> <span><b>Maintenance mode</b>: chatting is paused and visitors see the announcement (or a default message). People can still sign in.</span></label>
+      </details>
+      <details class="pc-sec"><summary>Terms and privacy notice</summary>
+        <div class="hint">Shown with a tick box when someone creates an account, and in a "Terms and privacy" link at the bottom of the page. Basic formatting works (# headings, - lists, **bold**). Leave empty for none. When you change the text, signed-in people are asked to accept it again. This is plain text you write; it is not legal advice.</div>
+        <textarea id="pc_terms" rows="7" maxlength="8000" placeholder="For example: This is a private assistant run by ... Your chats are kept only in your browser. I can see your username, email and how many messages you send. Do not enter anything you would not want a stranger to read. ..."></textarea>
+        <label class="lbl chk"><input type="checkbox" id="pc_termsall"> Also ask people who already have an account to accept it</label>
+      </details>
+      <details class="pc-sec"><summary>Waiting line and installing on a phone</summary>
+        <label class="hint">When every place is taken, let this many people wait in line and see their position (0 = turn them away with a busy message)<input type="number" id="pc_queue" min="0" max="50" placeholder="10"></label>
+        <label class="lbl chk"><input type="checkbox" id="pc_pwa"> Let people install the page on their phone's home screen (needs an https address; the icons are the files <code>icon-192.png</code>, <code>icon-512.png</code>, <code>icon-maskable-512.png</code> and <code>apple-touch-icon.png</code> in the <code>web-public</code> folder)</label>
+      </details>
+      <div class="hint" id="pc_links"></div>
+      <div class="hint warn">To reach it from the internet, forward this port on your router to this PC (and allow Studio GPT / node.exe through the Windows firewall). The page is plain HTTP: put it behind a tunnel or reverse proxy that adds HTTPS (for example Cloudflare Tunnel or Caddy) if you want it encrypted. Anyone who can open the page uses your GPU, so set an access code and keep the limits low. Messages are not stored by Studio; each visitor's chats stay in their own browser. While the public page is on, an idle-unload timer counts their messages as use.</div>
+    </div>
+    <div class="hint warn" id="ss_warn"></div>
+    <div class="hint">Over the internet: Studio does not open ports for you. Use a private network tool such as Tailscale or WireGuard, or forward the port on your router (only with an API key set).</div>
+    <div class="modal-foot"><span class="hint" id="ss_note"></span><button class="btn primary" id="ss_save">Save</button></div>
+  </div>
+</div>
+
+<!-- Memory warning before a load -->
+<div id="fitModal" class="hidden modal-wrap">
+  <div class="modal-box">
+    <div class="modal-head"><b id="fitTitle">Memory check</b></div>
+    <div id="fitBody"></div>
+    <div class="modal-foot fit-actions" id="fitActions"></div>
+  </div>
+</div>
+
+<!-- First-run setup -->
+<div id="setupModal" class="hidden modal-wrap">
+  <div class="modal-box setup-box">
+    <div class="setup-dots" id="setupDots"></div>
+    <div id="setupBody"></div>
+    <div class="modal-foot fit-actions" id="setupFoot"></div>
+  </div>
+</div>
+
+<!-- Keyboard shortcuts -->
+<div id="keysModal" class="hidden modal-wrap">
+  <div class="modal-box keys-box">
+    <div class="modal-head"><b>Keyboard shortcuts</b><span class="spacer"></span><button class="icon-btn" id="keysClose" title="Close">&times;</button></div>
+    <div id="keysBody"></div>
+  </div>
+</div>
+
+<!-- Tool approval -->
+<div id="toolModal" class="hidden modal-wrap">
+  <div class="modal-box">
+    <div class="modal-head"><b id="tmTitle">Allow this tool?</b></div>
+    <div id="tmBody"></div>
+    <div class="modal-foot fit-actions" id="tmActions"></div>
+  </div>
+</div>
+
+<!-- Attachment preview -->
+<div id="previewModal" class="hidden modal-wrap">
+  <div class="modal-box wide">
+    <div class="modal-head"><b id="pvTitle"></b><span><span id="pvTabs"></span><button class="icon-btn" id="pvClose">&#10005;</button></span></div>
+    <div id="pvBody"></div>
+  </div>
+</div>
+<div id="toast" class="hidden"></div>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<script src="vendor/highlight.min.js"></script>
+<script src="vendor/katex/katex.min.js"></script>
+<script src="render.js"></script>
+<script src="app.js"></script>
+<script src="generate.js"></script>
+<script src="attach.js"></script>
+<script src="chat.js"></script>
+<script src="server.js"></script>
+<script src="profiles.js"></script>
+<script src="discover.js"></script>
+<script src="hardware.js"></script>
+<script src="engines.js"></script>
+<script src="apiserver.js"></script>
+<script src="tools.js"></script>
+<script src="library.js"></script>
+<script src="voice.js"></script>
+<script src="compare.js"></script>
+<script src="privacy.js"></script>
+<script src="publicchat.js"></script>
+<script src="backup.js"></script>
+<script src="shortcuts.js"></script>
+<script src="desktop.js"></script>
+<script src="setup.js"></script>
+</body>
+</html>

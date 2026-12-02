@@ -1,0 +1,29 @@
+﻿node_modules/
+dist/
+dist-linux/
+.cache/
+temp/
+tmp/
+
+.env
+.env.*
+!.env.example
+
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# AI model weights
+*.gguf
+*.ggml
+*.safetensors
+*.ckpt
+*.pth
+*.pt
+
+# Editor and local environment
+.vscode/
+.idea/
+__pycache__/
+*.pyc

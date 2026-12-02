@@ -1,0 +1,2 @@
+Drop .gguf model files (in any subfolders) here. Vision models: keep the mmproj*.gguf file next to the model.
+You can also add other folders in Studio > Settings. LM Studio's model folder is found automatically.

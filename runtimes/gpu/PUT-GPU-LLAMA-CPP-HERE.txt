@@ -1,0 +1,2 @@
+Put the files of a GPU build of llama.cpp in this folder (llama-server.exe, ggml-cuda.dll, cublas64_12.dll, etc.).
+Studio finds llama-server.exe automatically. A build that contains ggml-cuda.dll is treated as the NVIDIA GPU engine.

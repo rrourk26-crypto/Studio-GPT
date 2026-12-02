@@ -1,0 +1,79 @@
+{
+  "name": "studio",
+  "productName": "Studio GPT",
+  "version": "0.18.0",
+  "description": "Local chat app for llama.cpp with an LM Studio-style layout",
+  "author": "Studio",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:node": "node studio-server.js",
+    "dist": "electron-builder --win nsis portable",
+    "dist:dir": "electron-builder --win --dir"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "resedit": "^2.0.3"
+  },
+  "build": {
+    "appId": "local.aperture.app",
+    "productName": "Studio GPT",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "studio-server.js",
+      "lib/**/*",
+      "web/**/*",
+      "web-public/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "runtimes",
+        "to": "runtimes",
+        "filter": [
+          "**/*",
+          "!PUT-*.txt"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "shortcutName": "Studio GPT"
+    },
+    "portable": {
+      "artifactName": "Studio-GPT-portable-${version}.exe"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "build/icon.png"
+    },
+    "afterPack": "build/afterPack.js"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  }
+}

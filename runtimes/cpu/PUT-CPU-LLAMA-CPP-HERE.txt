@@ -1,0 +1,2 @@
+Put the files of a CPU build of llama.cpp in this folder (llama-server.exe, ggml.dll, ggml-cpu-*.dll, etc.).
+Studio finds llama-server.exe automatically.
